@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pth
+*.npz
+*.png
+*.svg
+.DS_Store
+.ipynb_checkpoints/
+experiments/
+complex_activation_comparison/
+.claude/

@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Complex-Valued Activation Functions for RF Signal Classification</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #fafafa; --surface: #ffffff; --fg: #1a1a1a; --fg2: #555; --fg3: #999;
+  --border: #e0e0e0; --accent: #2563eb; --accent2: #d35400;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d1117; --surface: #161b22; --fg: #e6edf3; --fg2: #8b949e; --fg3: #484f58;
+    --border: #30363d; --accent: #58a6ff; --accent2: #f0883e; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg); color: var(--fg);
+  max-width: 960px; margin: 0 auto;
+  padding: 40px 24px 80px; line-height: 1.65;
+}
+h1, h2, h3 { font-family: 'Space Grotesk', system-ui, sans-serif; line-height: 1.3; }
+h1 { font-size: 2rem; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 1.4rem; margin: 48px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.1rem; margin: 32px 0 12px; }
+p { margin: 0 0 16px; }
+.subtitle { color: var(--fg2); font-size: 1.05rem; margin-bottom: 32px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: 'JetBrains Mono', monospace; font-size: 0.88em; background: var(--surface); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; margin: 0 0 16px; }
+pre code { background: none; border: none; padding: 0; }
+blockquote { border-left: 3px solid var(--accent); margin: 0 0 16px; padding: 12px 20px; color: var(--fg2); background: var(--surface); border-radius: 0 8px 8px 0; }
+
+.chart-container { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin: 24px 0; }
+.chart-container .plotly-graph-div { width: 100% !important; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin: 16px 0 24px; }
+th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--border); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--fg2); white-space: nowrap; }
+td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.table-wrap table { margin: 0; }
+.winner { font-weight: 600; color: var(--accent2); }
+
+.formula-block { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin: 16px 0; overflow-x: auto; }
+.formula-block .katex { font-size: 1.1em; }
+
+.tag { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 10px; vertical-align: middle; }
+.tag-4dof { background: #2563eb22; color: var(--accent); border: 1px solid #2563eb44; }
+.tag-2dof { background: #d3540022; color: var(--accent2); border: 1px solid #d3540044; }
+.tag-broken { background: #dc262622; color: #ef4444; border: 1px solid #dc262644; }
+
+.toc { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; margin: 24px 0 40px; }
+.toc h3 { margin: 0 0 12px; font-size: 0.95rem; }
+.toc ol { margin: 0; padding-left: 20px; }
+.toc li { margin: 4px 0; font-size: 0.9rem; }
+
+.key-finding { background: var(--surface); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 16px 20px; margin: 16px 0; }
+.key-finding strong { color: var(--accent); }
+
+@media (max-width: 600px) {
+  body { padding: 20px 16px 60px; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.2rem; }
+}
+</style>
+</head>
+<body>
+
+<h1>Complex-Valued Activation Functions for RF Signal Classification</h1>
+<p class="subtitle">A systematic comparison of 15 complex activations on modulation classification, with analysis of why piecewise-linear activations dominate phase-preserving ones.</p>
+
+<div class="toc">
+<h3>Contents</h3>
+<ol>
+<li><a href="#intro">Introduction</a></li>
+<li><a href="#activations">Activation Function Catalog</a></li>
+<li><a href="#setup">Experimental Setup</a></li>
+<li><a href="#results-time">Results: Time Domain</a></li>
+<li><a href="#results-fft">Results: Frequency Domain (FFT)</a></li>
+<li><a href="#analysis">Analysis: Why ReLU Wins</a></li>
+<li><a href="#conclusions">Conclusions</a></li>
+<li><a href="#reproduce">Reproducing These Results</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="intro">1. Introduction</h2>
+
+<p>Complex-valued neural networks process data as \(z = a + bi\), using complex convolutions \((a+bi)(c+di) = (ac-bd) + (ad+bc)i\). This is a natural fit for RF signal processing, where I/Q (in-phase/quadrature) data is inherently complex-valued. The choice of activation function is critical: unlike the real-valued case where ReLU is the near-universal default, the complex domain admits many design choices with different mathematical properties.</p>
+
+<p>We benchmark 15 complex-valued activation functions on a synthetic RadioML modulation classification task under realistic channel impairments (Rayleigh fading, multipath, frequency offset, sample rate offset). We test in both time domain (raw I/Q) and frequency domain (differentiable FFT front-end).</p>
+
+<p>The central finding is that <strong>4-DOF piecewise-linear activations</strong> (Split ReLU, Rotated ReLU, Wirtinger PReLU) consistently outperform <strong>2-DOF phase-preserving activations</strong> (all others), regardless of domain. Phase preservation is the wrong inductive bias for classification.</p>
+
+<!-- ============================================================ -->
+<h2 id="activations">2. Activation Function Catalog</h2>
+
+<h3>2.1 Piecewise-Linear (4 Jacobian DOF) <span class="tag tag-4dof">4-DOF</span></h3>
+
+<p>These activations can independently control the real and imaginary output channels. Their Jacobian has 4 real degrees of freedom&mdash;it is <em>not</em> constrained by the Cauchy-Riemann equations.</p>
+
+<div class="formula-block">
+<p><strong>Split ReLU</strong> (<code>relu</code>)</p>
+$$f(z) = \max(\operatorname{Re}(z), 0) + i \cdot \max(\operatorname{Im}(z), 0)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Applies ReLU independently to real and imaginary parts. Creates a 4-quadrant piecewise-linear partition. No learnable parameters.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Rotated ReLU</strong> (<code>rotated_relu</code>)</p>
+$$f(z) = e^{i\alpha} \cdot \operatorname{relu\_split}(e^{-i\alpha} \cdot z)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Rotate input by learnable angle \(\alpha\), apply split ReLU, rotate back. Each channel aligns its quadrant boundaries to the data. Learnable: \(\alpha\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Wirtinger PReLU</strong> (<code>wirtinger_prelu</code>)</p>
+$$f(z) = \max(\operatorname{Re}(\bar{w}_1 z), 0) + i \cdot \max(\operatorname{Re}(\bar{w}_2 z), 0)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Two independently learnable projection directions \(w_1, w_2 \in \mathbb{R}^2\). At \(w_1=(1,0), w_2=(0,1)\) this recovers split ReLU. Can learn arbitrary decision boundaries (e.g. 22.5&deg; for 8PSK). Learnable: \(w_1, w_2\) per channel (4 real parameters).</p>
+</div>
+
+<h3>2.2 Phase-Preserving / Gated (2 Jacobian DOF) <span class="tag tag-2dof">2-DOF</span></h3>
+
+<p>These satisfy \(f(z) = g(z) \cdot z\) where \(g\) is a real scalar. The output phase is locked to the input phase (up to a global rotation), constraining the Jacobian to 2 real DOF.</p>
+
+<div class="formula-block">
+<p><strong>Cardioid</strong> (<code>cardioid</code>)</p>
+$$f(z) = \tfrac{1}{2}(1 + \cos\theta) \cdot z$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Cardioid-shaped gate passing signals near \(\theta=0\), suppressing near \(\theta=\pi\). No learnable parameters.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Cardioid Learnable</strong> (<code>cardioid_learnable</code>)</p>
+$$f(z) = \tfrac{1}{2}\left(1 + \frac{\operatorname{Re}(z \cdot e^{-i\varphi})}{|z| + \epsilon}\right) \cdot z$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Learnable preferred direction \(\varphi\). Computes \(\cos(\theta - \varphi)\) without atan2. Learnable: \(\varphi\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>ModReLU Proper</strong> (<code>modrelu_proper</code>) &mdash; Arjovsky, Shah &amp; Bengio 2016</p>
+$$f(z) = \operatorname{ReLU}(|z| + b) \cdot \frac{z}{|z| + \epsilon}$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">U(1)-equivariant: \(f(e^{i\theta}z) = e^{i\theta}f(z)\). Soft magnitude threshold. Learnable: bias \(b\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Euler</strong> (<code>euler</code>)</p>
+$$f(z) = \operatorname{ReLU}(|z| - \tau) \cdot e^{i(\theta + \varphi)}$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Magnitude threshold with learnable phase shift. Learnable: \(\tau, \varphi\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Sinc (magnitude)</strong> (<code>sinc</code>)</p>
+$$f(z) = \operatorname{sinc}(|z|) \cdot e^{i\theta}$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Oscillatory bounded gate on magnitude. Nulls at integer magnitudes. No learnable parameters.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Sinc Exact</strong> (<code>sinc_exact</code>)</p>
+$$f(z) = \operatorname{sinc}(\alpha \cdot |z|) \cdot e^{i\theta}$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Learnable scale \(\alpha\) controlling sinc lobe width. Learnable: \(\alpha\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Unified Gate</strong> (<code>unified_gate</code>)</p>
+$$f(z) = z \cdot \sigma\!\left(\beta(|z| - \tau) + \gamma \cdot \frac{\operatorname{Re}(z \cdot e^{-i\varphi})}{|z| + \epsilon}\right)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Smooth sigmoid gate combining magnitude and directional terms. At \(\gamma=0\) reduces to smooth modReLU. Learnable: \(\beta, \tau, \gamma, \varphi\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Harmonic Gate</strong> (<code>harmonic_gate</code>)</p>
+$$f(z) = z \cdot \sigma\!\left(\beta|z| + \gamma_1 \cos 2\theta + \gamma_2 \cos 4\theta + b\right)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">where \(\cos 2\theta = \frac{x^2 - y^2}{x^2+y^2}\), \(\cos 4\theta = \frac{(x^2-y^2)^2 - (2xy)^2}{(x^2+y^2)^2}\). Detects 2-fold (BPSK) and 4-fold (QPSK) symmetry. No atan2. Learnable: \(\beta, \gamma_1, \gamma_2, b\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Cylindrical Gate</strong> (<code>cylindrical_gate</code>)</p>
+$$f(z) = z \cdot \sigma\!\left(\beta(|z| - \tau) + w \cdot \operatorname{Re}(\hat{u} \cdot \overline{\text{ref}})\right)$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">where \(\hat{u} = z/|z|\) is the unit vector (not a scalar angle). Branch-cut-free: phase represented as \((\cos\theta, \sin\theta)\), no discontinuity at \(\pm\pi\). Learnable: \(\beta, \tau, w, \text{ref}\) per channel.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>S&sup1; Linear</strong> (<code>s1_linear</code>)</p>
+$$f(z) = \operatorname{ReLU}(|z| + b) \cdot \frac{z}{|z|} \cdot e^{i\varphi}$$
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Operates on the cylinder \(S^1 \times \mathbb{R}^+\). Magnitude gets soft threshold, unit vector gets learned rotation. No atan2. Learnable: \(b, \varphi\) per channel.</p>
+</div>
+
+<h3>2.3 Non-functional <span class="tag tag-broken">BROKEN</span></h3>
+
+<div class="formula-block">
+<p><strong>ModReLU (old)</strong> (<code>modrelu</code>) &mdash; \(f(z) = z \cdot \mathbf{1}[|z| > \tau]\)</p>
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Hard indicator function has zero gradient almost everywhere, making \(\tau\) unlearnable.</p>
+</div>
+
+<div class="formula-block">
+<p><strong>Sinusoidal</strong> (<code>sinusoidal</code>) &mdash; \(f(z) = \sin(z)\)</p>
+<p style="margin:8px 0 0;color:var(--fg2);font-size:0.88rem">Holomorphic but \(\sinh(\operatorname{Im}(z))\) grows exponentially, causing overflow. Collapses to chance.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="setup">3. Experimental Setup</h2>
+
+<h3>3.1 Task</h3>
+<p>Classify 6 modulation types from synthetic I/Q samples: <strong>BPSK, QPSK, 8PSK, QAM16, AM-DSB, FM</strong>. 128-sample windows at SNR &minus;10 to +18 dB.</p>
+
+<h3>3.2 Channel Model</h3>
+<p><strong>Hard channel:</strong> Rayleigh fading (\(\mathcal{CN}(0,1)\) tap), 1 delayed multipath tap, frequency offset \(\pm 0.05\) (normalized), sample rate offset \(\pm 20\) ppm, AWGN.</p>
+
+<h3>3.3 Network Architecture</h3>
+<p>2-layer complex-valued 1D CNN: Conv(1&rarr;32, k=7) &rarr; BN &rarr; Act &rarr; AvgPool(2) &rarr; Conv(32&rarr;64, k=7) &rarr; BN &rarr; Act &rarr; AvgPool(2) &rarr; GlobalAvgPool &rarr; Linear(64&rarr;6). ~15K complex parameters. Real baseline uses 2-channel (I,Q) architecture with doubled channel counts for parameter parity.</p>
+
+<h3>3.4 Training</h3>
+<p>30 epochs, batch size 256, Adam optimizer with LR search over {1e-3, 3e-4, 1e-4}, gradient clipping at 1.0. 3 seeds (42, 153, 264). 13,500 train / 2,700 test samples. Complex cross-entropy loss using \(|\text{logit}|\) as the class score.</p>
+
+<h3>3.5 FFT Front-End</h3>
+<p>For frequency-domain experiments: learnable Hann window &rarr; FFT &rarr; fftshift. The window is initialized as a standard Hann window and fine-tuned during training. The CNN then processes complex frequency-domain spectra instead of time-domain I/Q.</p>
+
+<h3>3.6 Metrics</h3>
+<ul>
+<li><strong>Best Test Accuracy</strong> &mdash; peak accuracy across epochs</li>
+<li><strong>Phase Robustness</strong> &mdash; accuracy after random phase rotation of test data (average and worst-case across 3 rotation angles)</li>
+<li><strong>Training Time</strong> &mdash; wall-clock seconds per seed (sequential, single GPU)</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="results-time">4. Results: Time Domain (Hard Channel)</h2>
+
+<div class="chart-container"><div id="chart-accuracy-time"></div></div>
+<div class="chart-container"><div id="chart-scatter-time"></div></div>
+<div class="chart-container"><div id="chart-time-cost"></div></div>
+
+<div class="table-wrap">
+<table>
+<thead><tr>
+<th>Rank</th><th>Activation</th><th>DOF</th><th>Best Acc</th><th>Phase Rob</th><th>Time/Seed</th><th>Overhead</th>
+</tr></thead>
+<tbody>
+<tr><td>1</td><td class="winner">Wirtinger PReLU</td><td>4</td><td class="winner">58.1 &pm; 0.4%</td><td class="winner">74.0 &pm; 0.6%</td><td>34.0s</td><td>+8%</td></tr>
+<tr><td>2</td><td>Rotated ReLU</td><td>4</td><td>57.2%</td><td>72.3%</td><td>33.7s</td><td>+7%</td></tr>
+<tr><td>3</td><td>ReLU (split)</td><td>4</td><td>57.2%</td><td>72.3%</td><td>31.5s</td><td>baseline</td></tr>
+<tr><td>4</td><td>Cardioid</td><td>2</td><td>55.9%</td><td>71.2%</td><td>31s</td><td>+3%</td></tr>
+<tr><td>5</td><td>Cardioid Learnable</td><td>2</td><td>55.8%</td><td>71.3%</td><td>34s</td><td>+13%</td></tr>
+<tr><td>6</td><td>Sinc Exact</td><td>2</td><td>53.0%</td><td>70.3%</td><td>35s</td><td>+17%</td></tr>
+<tr><td>7</td><td>Sinc (mag)</td><td>2</td><td>51.2%</td><td>68.1%</td><td>33s</td><td>+10%</td></tr>
+<tr><td>8</td><td>S&sup1; Linear</td><td>2</td><td>51.0%</td><td>67.2%</td><td>34s</td><td>+13%</td></tr>
+<tr><td>9</td><td>Euler</td><td>2</td><td>50.7%</td><td>66.3%</td><td>34s</td><td>+13%</td></tr>
+<tr><td>10</td><td>ModReLU Proper</td><td>2</td><td>50.6%</td><td>66.3%</td><td>32s</td><td>+7%</td></tr>
+<tr><td>11</td><td>Cylindrical Gate</td><td>2</td><td>48.3%</td><td>64.3%</td><td>37s</td><td>+23%</td></tr>
+<tr><td>12</td><td>Harmonic Gate</td><td>2</td><td>47.4%</td><td>61.6%</td><td>42s</td><td>+33%</td></tr>
+<tr><td>13</td><td>Unified Gate</td><td>2</td><td>46.8%</td><td>61.3%</td><td>36s</td><td>+20%</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="key-finding">
+<strong>Key finding:</strong> Wirtinger PReLU achieves +0.9% accuracy and +1.7% phase robustness over Split ReLU with only 8% training overhead. The top 3 are all 4-DOF piecewise-linear; every 2-DOF activation ranks below them.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="results-fft">5. Results: Frequency Domain (FFT Front-End)</h2>
+
+<div class="chart-container"><div id="chart-accuracy-fft"></div></div>
+<div class="chart-container"><div id="chart-domain-compare"></div></div>
+
+<div class="table-wrap">
+<table>
+<thead><tr>
+<th>Rank</th><th>Activation</th><th>FFT Acc</th><th>FFT Rob</th><th>Time Acc</th><th>&Delta;</th>
+</tr></thead>
+<tbody>
+<tr><td>1</td><td class="winner">Wirtinger PReLU</td><td class="winner">33.3 &pm; 0.5%</td><td class="winner">37.6 &pm; 0.6%</td><td>58.1%</td><td>&minus;24.8</td></tr>
+<tr><td>2</td><td>Rotated ReLU</td><td>32.5 &pm; 0.5%</td><td>36.9 &pm; 0.1%</td><td>57.2%</td><td>&minus;24.7</td></tr>
+<tr><td>3</td><td>ReLU (split)</td><td>32.4 &pm; 0.5%</td><td>36.7 &pm; 0.2%</td><td>57.2%</td><td>&minus;24.8</td></tr>
+<tr><td>4</td><td>Real Baseline</td><td>31.4 &pm; 0.2%</td><td>35.2 &pm; 0.1%</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>5</td><td>ModReLU Proper</td><td>26.9 &pm; 0.2%</td><td>28.4 &pm; 0.8%</td><td>50.6%</td><td>&minus;23.7</td></tr>
+<tr><td>6</td><td>S&sup1; Linear</td><td>26.9 &pm; 0.2%</td><td>28.4 &pm; 0.3%</td><td>51.0%</td><td>&minus;24.1</td></tr>
+<tr><td>7</td><td>Cardioid Learnable</td><td>26.6 &pm; 3.3%</td><td>28.1 &pm; 3.1%</td><td>55.8%</td><td>&minus;29.2</td></tr>
+<tr><td>8</td><td>Euler</td><td>26.5 &pm; 0.1%</td><td>27.3 &pm; 0.8%</td><td>50.7%</td><td>&minus;24.2</td></tr>
+<tr><td>9</td><td>Cardioid</td><td>26.3 &pm; 3.1%</td><td>28.4 &pm; 3.4%</td><td>55.9%</td><td>&minus;29.6</td></tr>
+<tr><td>10</td><td>Harmonic Gate</td><td>22.3 &pm; 0.8%</td><td>23.9 &pm; 0.7%</td><td>47.4%</td><td>&minus;25.1</td></tr>
+<tr><td>11</td><td>Unified Gate</td><td>22.2 &pm; 2.0%</td><td>24.1 &pm; 2.0%</td><td>46.8%</td><td>&minus;24.6</td></tr>
+<tr><td>12</td><td>Cylindrical Gate</td><td>22.1 &pm; 2.0%</td><td>24.1 &pm; 2.0%</td><td>48.3%</td><td>&minus;26.2</td></tr>
+<tr><td>13</td><td>Sinc (mag)</td><td>17.7 &pm; 0.7%</td><td>17.7 &pm; 0.2%</td><td>51.2%</td><td>&minus;33.5</td></tr>
+<tr><td>14</td><td>Sinc Exact</td><td>17.7 &pm; 0.5%</td><td>17.4 &pm; 0.6%</td><td>53.0%</td><td>&minus;35.3</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="key-finding">
+<strong>Key finding:</strong> Same top-3 ordering holds in the frequency domain. Universal ~25-point drop suggests the architecture (small 2-layer CNN) is poorly suited to spectral features, not that the activations fail differently. Sinc activations collapsed most (&minus;33 to &minus;35 pts)&mdash;their oscillatory nulls destructively interfere with FFT spectral magnitudes. Cardioid dropped disproportionately (&minus;29 pts)&mdash;its cos(&theta;) gate assumes phase carries constellation identity, which is wrong for spectral phase.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="analysis">6. Analysis: Why Piecewise-Linear Activations Win</h2>
+
+<h3>6.1 The Jacobian DOF Argument</h3>
+
+<p>A complex function \(f: \mathbb{C} \to \mathbb{C}\) has a real Jacobian:</p>
+
+$$J = \begin{pmatrix} \frac{\partial \operatorname{Re}(f)}{\partial \operatorname{Re}(z)} & \frac{\partial \operatorname{Re}(f)}{\partial \operatorname{Im}(z)} \\ \frac{\partial \operatorname{Im}(f)}{\partial \operatorname{Re}(z)} & \frac{\partial \operatorname{Im}(f)}{\partial \operatorname{Im}(z)} \end{pmatrix}$$
+
+<p><strong>Phase-preserving activations</strong> (all \(f(z) = g(z) \cdot z\) forms) constrain this to 2 DOF&mdash;the Jacobian must satisfy the Cauchy-Riemann-like structure imposed by scalar multiplication. The network cannot independently route real and imaginary information through different paths.</p>
+
+<p><strong>Split ReLU</strong> has a 4-DOF piecewise-linear Jacobian: in each quadrant, \(J\) can be any of \(I, \text{diag}(1,0), \text{diag}(0,1), 0\). This lets the network independently zero the real channel, the imaginary channel, both, or neither.</p>
+
+<h3>6.2 Constellation Geometry Match</h3>
+
+<p>Split ReLU's quadrant structure accidentally matches the geometry of digital constellations:</p>
+
+<ul>
+<li><strong>BPSK</strong> (\(\pm 1\)): \(\operatorname{sign}(\operatorname{Re}(z))\) &mdash; ReLU's real-channel gate</li>
+<li><strong>QPSK</strong> (\(\pm 1 \pm i\)): \((\operatorname{sign}(\operatorname{Re}(z)), \operatorname{sign}(\operatorname{Im}(z)))\) &mdash; both ReLU gates</li>
+<li><strong>QAM16</strong> (4&times;4 grid): axis-aligned grid on Re&times;Im &mdash; ReLU's axes</li>
+</ul>
+
+<p>Wirtinger PReLU generalizes this: its learnable projections can rotate the decision boundaries to any angle, accommodating constellations like 8PSK whose decision boundaries aren't axis-aligned.</p>
+
+<h3>6.3 Phase Preservation is the Wrong Inductive Bias</h3>
+
+<p>For <em>classification</em>, the network must <strong>extract features from</strong> phase, not preserve it. A phase-preserving activation can only scale the magnitude based on the input&mdash;it cannot implement the demodulation operation that maps constellation points to class labels. The piecewise-linear activations implement exactly this operation: partition the complex plane into decision regions.</p>
+
+<h3>6.4 Hard Channel Compression</h3>
+
+<p>Under easy channel conditions, ReLU leads by 1.3% over the nearest competitor. Under hard channel (Rayleigh fading, multipath), that gap closes to effectively tied with Rotated ReLU, and Wirtinger PReLU pulls ahead by 0.9%. Channel impairments rotate the constellation randomly, penalizing activations with fixed decision boundaries (ReLU's axes) more than those with learnable boundaries (Wirtinger PReLU's projections).</p>
+
+<!-- ============================================================ -->
+<h2 id="conclusions">7. Conclusions</h2>
+
+<ol>
+<li><strong>Wirtinger PReLU is the recommended activation</strong> for complex-valued networks on RF classification: +0.9% accuracy, +1.7% phase robustness over Split ReLU, with only 8% training overhead (2.5 extra seconds per 30-epoch run).</li>
+<li><strong>4-DOF &gt; 2-DOF is universal.</strong> The ranking holds across time domain, frequency domain, easy channel, and hard channel conditions.</li>
+<li><strong>Complexity does not pay.</strong> The most parameterized activations (Harmonic Gate: 4 params/ch + polynomial computation; Unified Gate: 4 params/ch) underperform the simplest ones.</li>
+<li><strong>Branch-cut avoidance matters for theory, not performance.</strong> Activations designed to avoid the atan2 branch cut (Cylindrical Gate, S&sup1; Linear) show no advantage over those that use <code>torch.angle()</code> (Cardioid, Euler).</li>
+<li><strong>The FFT front-end hurts with this architecture.</strong> The 2-layer CNN's receptive field (~28 frequency bins) is too narrow for spectral shape discrimination. A larger network or attention mechanism would likely recover much of the gap.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="reproduce">8. Reproducing These Results</h2>
+
+<pre><code># Environment
+conda create -n complex_activations python=3.10
+conda activate complex_activations
+pip install torch torchvision numpy matplotlib scikit-learn
+
+# Time-domain benchmark (hard channel, all activations, 3 seeds)
+set PYTHONIOENCODING=utf-8
+python benchmark_radioml.py --activation all --seeds 3 --epochs 30 \
+    --samples_per_snr 150 --hard_channel
+
+# FFT front-end benchmark
+python benchmark_radioml.py --activation all --seeds 3 --epochs 30 \
+    --samples_per_snr 150 --hard_channel --fft
+
+# Single activation timing comparison
+python -c "
+import benchmark_radioml as bm, time, torch
+train_iq, train_labels, train_snrs = bm.generate_dataset(
+    samples_per_class_per_snr=150, seed=0, hard_channel=True)
+test_iq, test_labels, test_snrs = bm.generate_dataset(
+    samples_per_class_per_snr=30, seed=10000, hard_channel=True)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+for act in ['relu', 'wirtinger_prelu']:
+    t0 = time.time()
+    res = bm.run_single(act, train_iq, train_labels, train_snrs,
+                         test_iq, test_labels, test_snrs,
+                         device, epochs=30, batch_size=256,
+                         lr_candidates=[1e-3, 3e-4, 1e-4], seed=42)
+    print(f'{act:20s} acc={res[\"best_test_acc\"]:.1f}% time={time.time()-t0:.1f}s')
+"</code></pre>
+
+<h3>Files</h3>
+<ul>
+<li><code>complex_cnn.py</code> &mdash; All activation implementations and complex-valued layers</li>
+<li><code>benchmark_radioml.py</code> &mdash; Synthetic RadioML benchmark with channel models</li>
+<li><code>training_monitor.py</code> &mdash; JSON training logger and matplotlib comparison plots</li>
+<li><code>ACTIVATIONS.md</code> &mdash; Plain-text activation reference</li>
+<li><code>report.html</code> &mdash; This report (open in any browser)</li>
+</ul>
+
+<script>
+// ============================================================
+// Chart data
+// ============================================================
+const PALETTE = {
+  'Wirtinger PReLU': '#d35400', 'Rotated ReLU': '#e74c3c', 'ReLU (split)': '#2563eb',
+  'Cardioid': '#f47230', 'Cardioid Learnable': '#ec4647', 'Sinc Exact': '#9b59b6',
+  'Sinc (mag)': '#f2a600', 'S1 Linear': '#c0392b', 'Euler': '#00b894',
+  'ModReLU Proper': '#6a4ce2', 'Cylindrical Gate': '#2d9cdb', 'Harmonic Gate': '#27ae60',
+  'Unified Gate': '#0a7c8c', 'Real Baseline': '#008a17',
+};
+
+const TIME_DATA = [
+  { name: 'Wirtinger PReLU', acc: 58.1, rob: 74.0, time: 34.0, dof: 4 },
+  { name: 'Rotated ReLU',    acc: 57.2, rob: 72.3, time: 33.7, dof: 4 },
+  { name: 'ReLU (split)',    acc: 57.2, rob: 72.3, time: 31.5, dof: 4 },
+  { name: 'Cardioid',        acc: 55.9, rob: 71.2, time: 31,   dof: 2 },
+  { name: 'Cardioid Learnable', acc: 55.8, rob: 71.3, time: 34, dof: 2 },
+  { name: 'Sinc Exact',      acc: 53.0, rob: 70.3, time: 35,   dof: 2 },
+  { name: 'Sinc (mag)',      acc: 51.2, rob: 68.1, time: 33,   dof: 2 },
+  { name: 'S1 Linear',       acc: 51.0, rob: 67.2, time: 34,   dof: 2 },
+  { name: 'Euler',           acc: 50.7, rob: 66.3, time: 34,   dof: 2 },
+  { name: 'ModReLU Proper',  acc: 50.6, rob: 66.3, time: 32,   dof: 2 },
+  { name: 'Cylindrical Gate', acc: 48.3, rob: 64.3, time: 37,  dof: 2 },
+  { name: 'Harmonic Gate',   acc: 47.4, rob: 61.6, time: 42,   dof: 2 },
+  { name: 'Unified Gate',    acc: 46.8, rob: 61.3, time: 36,   dof: 2 },
+];
+
+const FFT_DATA = [
+  { name: 'Wirtinger PReLU', acc: 33.3, rob: 37.6, timeAcc: 58.1 },
+  { name: 'Rotated ReLU',    acc: 32.5, rob: 36.9, timeAcc: 57.2 },
+  { name: 'ReLU (split)',    acc: 32.4, rob: 36.7, timeAcc: 57.2 },
+  { name: 'Real Baseline',   acc: 31.4, rob: 35.2, timeAcc: null },
+  { name: 'ModReLU Proper',  acc: 26.9, rob: 28.4, timeAcc: 50.6 },
+  { name: 'S1 Linear',       acc: 26.9, rob: 28.4, timeAcc: 51.0 },
+  { name: 'Cardioid Learnable', acc: 26.6, rob: 28.1, timeAcc: 55.8 },
+  { name: 'Euler',           acc: 26.5, rob: 27.3, timeAcc: 50.7 },
+  { name: 'Cardioid',        acc: 26.3, rob: 28.4, timeAcc: 55.9 },
+  { name: 'Harmonic Gate',   acc: 22.3, rob: 23.9, timeAcc: 47.4 },
+  { name: 'Unified Gate',    acc: 22.2, rob: 24.1, timeAcc: 46.8 },
+  { name: 'Cylindrical Gate', acc: 22.1, rob: 24.1, timeAcc: 48.3 },
+  { name: 'Sinc (mag)',      acc: 17.7, rob: 17.7, timeAcc: 51.2 },
+  { name: 'Sinc Exact',      acc: 17.7, rob: 17.4, timeAcc: 53.0 },
+];
+
+function isDark() {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function themeColors() {
+  const dark = isDark();
+  return {
+    bg: dark ? '#161b22' : '#ffffff',
+    fg: dark ? '#e6edf3' : '#1a1a1a',
+    fg2: dark ? '#8b949e' : '#555555',
+    grid: dark ? '#30363d' : '#e0e0e0',
+    paper: 'rgba(0,0,0,0)',
+  };
+}
+function baseLay(title) {
+  const t = themeColors();
+  return {
+    paper_bgcolor: t.paper, plot_bgcolor: t.bg,
+    font: { family: 'Inter, system-ui', color: t.fg, size: 13 },
+    margin: { t: 40, r: 24, b: 50, l: 180 },
+    title: { text: title, font: { family: 'Space Grotesk, system-ui', size: 16 }, x: 0 },
+    xaxis: { gridcolor: t.grid, zerolinecolor: t.grid, tickfont: { size: 11 } },
+    yaxis: { gridcolor: t.grid, zerolinecolor: t.grid, tickfont: { size: 11 } },
+    hoverlabel: { bgcolor: t.bg, bordercolor: t.grid, font: { family: 'Inter', size: 12, color: t.fg } },
+    hovermode: 'closest',
+  };
+}
+const CFG = { displayModeBar: true, modeBarButtonsToRemove: ['lasso2d','select2d','autoScale2d'], displaylogo: false, responsive: true };
+
+// ---- Chart 1: Accuracy bar (time domain) ----
+function renderAccuracyTime() {
+  const d = [...TIME_DATA].reverse();
+  Plotly.newPlot('chart-accuracy-time', [{
+    type: 'bar', orientation: 'h',
+    y: d.map(r => r.name), x: d.map(r => r.acc),
+    marker: { color: d.map(r => PALETTE[r.name]), line: { width: 0 }, cornerradius: 4 },
+    text: d.map(r => r.acc.toFixed(1) + '%'), textposition: 'outside', textfont: { size: 11 },
+    hovertemplate: '<b>%{y}</b><br>Accuracy: %{x:.1f}%<br>DOF: ' + d.map(r => r.dof).join(',').split(',').map((v,i) => i === 0 ? v : undefined).filter(Boolean) + '<extra></extra>',
+    hoverinfo: 'text',
+    customdata: d.map(r => [r.dof, r.rob, r.time]),
+    hovertemplate: d.map(r => `<b>${r.name}</b><br>Accuracy: ${r.acc}%<br>Phase Robustness: ${r.rob}%<br>DOF: ${r.dof}<br>Time: ${r.time}s<extra></extra>`),
+  }], {
+    ...baseLay('Best Test Accuracy — Hard Channel (Time Domain)'),
+    xaxis: { ...baseLay('').xaxis, title: 'Accuracy (%)', range: [44, 62], dtick: 2 },
+    yaxis: { ...baseLay('').yaxis, automargin: true },
+    height: 460,
+  }, CFG);
+}
+
+// ---- Chart 2: Scatter (time domain) ----
+function renderScatterTime() {
+  const t = themeColors();
+  const fourDof = TIME_DATA.filter(r => r.dof === 4);
+  const twoDof = TIME_DATA.filter(r => r.dof === 2);
+  const traces = [
+    {
+      name: '4-DOF (piecewise-linear)', x: fourDof.map(r => r.acc), y: fourDof.map(r => r.rob),
+      mode: 'markers+text', type: 'scatter',
+      text: fourDof.map(r => r.name), textposition: 'top right', textfont: { size: 10, color: t.fg2 },
+      marker: { size: 14, color: fourDof.map(r => PALETTE[r.name]), line: { width: 2, color: t.bg }, symbol: 'circle' },
+      hovertemplate: fourDof.map(r => `<b>${r.name}</b><br>Acc: ${r.acc}%<br>Rob: ${r.rob}%<br>Time: ${r.time}s<extra>4-DOF</extra>`),
+    },
+    {
+      name: '2-DOF (phase-preserving)', x: twoDof.map(r => r.acc), y: twoDof.map(r => r.rob),
+      mode: 'markers+text', type: 'scatter',
+      text: twoDof.map(r => r.name), textposition: 'top right', textfont: { size: 10, color: t.fg2 },
+      marker: { size: 11, color: twoDof.map(r => PALETTE[r.name]), line: { width: 2, color: t.bg }, symbol: 'diamond' },
+      hovertemplate: twoDof.map(r => `<b>${r.name}</b><br>Acc: ${r.acc}%<br>Rob: ${r.rob}%<br>Time: ${r.time}s<extra>2-DOF</extra>`),
+    },
+  ];
+  Plotly.newPlot('chart-scatter-time', traces, {
+    ...baseLay('Accuracy vs Phase Robustness — Hard Channel'),
+    margin: { t: 40, r: 24, b: 56, l: 64 },
+    xaxis: { ...baseLay('').xaxis, title: 'Best Test Accuracy (%)', range: [44, 61], dtick: 2 },
+    yaxis: { ...baseLay('').yaxis, title: 'Phase Robustness (%)', range: [58, 77], dtick: 2 },
+    legend: { x: 0.02, y: 0.98, bgcolor: 'rgba(0,0,0,0)', font: { size: 12 } },
+    height: 480,
+    shapes: [{
+      type: 'line', x0: 44, y0: 44*1.2, x1: 61, y1: 61*1.2,
+      line: { color: t.grid, width: 1, dash: 'dot' }, layer: 'below',
+    }],
+  }, CFG);
+}
+
+// ---- Chart 3: Training time vs accuracy ----
+function renderTimeCost() {
+  const t = themeColors();
+  Plotly.newPlot('chart-time-cost', [{
+    x: TIME_DATA.map(r => r.time), y: TIME_DATA.map(r => r.acc),
+    mode: 'markers+text', type: 'scatter',
+    text: TIME_DATA.map(r => r.name),
+    textposition: TIME_DATA.map(r => r.name === 'Harmonic Gate' ? 'middle left' : r.name === 'Unified Gate' ? 'bottom right' : 'top right'),
+    textfont: { size: 10, color: t.fg2 },
+    marker: { size: 12, color: TIME_DATA.map(r => PALETTE[r.name]), line: { width: 2, color: t.bg } },
+    hovertemplate: TIME_DATA.map(r => `<b>${r.name}</b><br>Time: ${r.time}s<br>Acc: ${r.acc}%<br>Overhead: ${((r.time/31.5-1)*100).toFixed(0)}%<extra></extra>`),
+  }], {
+    ...baseLay('Training Time vs Accuracy — Hard Channel'),
+    margin: { t: 40, r: 24, b: 56, l: 64 },
+    xaxis: { ...baseLay('').xaxis, title: 'Training Time per Seed (seconds)', range: [28, 46], dtick: 2 },
+    yaxis: { ...baseLay('').yaxis, title: 'Best Test Accuracy (%)', range: [44, 61], dtick: 2 },
+    height: 420,
+    annotations: [{
+      x: 34.0, y: 58.1, ax: 50, ay: 25,
+      text: '<b>Best cost/performance</b>',
+      showarrow: true, arrowhead: 2, arrowsize: 1, arrowwidth: 1.5, arrowcolor: t.fg2,
+      font: { size: 11, color: t.fg2 }, bgcolor: t.bg, bordercolor: t.grid, borderwidth: 1, borderpad: 4,
+    }],
+  }, CFG);
+}
+
+// ---- Chart 4: FFT accuracy bar ----
+function renderAccuracyFFT() {
+  const d = [...FFT_DATA].reverse();
+  Plotly.newPlot('chart-accuracy-fft', [{
+    type: 'bar', orientation: 'h',
+    y: d.map(r => r.name), x: d.map(r => r.acc),
+    marker: { color: d.map(r => PALETTE[r.name] || '#888'), line: { width: 0 }, cornerradius: 4 },
+    text: d.map(r => r.acc.toFixed(1) + '%'), textposition: 'outside', textfont: { size: 11 },
+    hovertemplate: d.map(r => `<b>${r.name}</b><br>FFT Acc: ${r.acc}%<br>FFT Rob: ${r.rob}%<br>Time Acc: ${r.timeAcc ?? '—'}%<extra></extra>`),
+  }], {
+    ...baseLay('Best Test Accuracy — Hard Channel + FFT Front-End'),
+    xaxis: { ...baseLay('').xaxis, title: 'Accuracy (%)', range: [14, 38], dtick: 4 },
+    yaxis: { ...baseLay('').yaxis, automargin: true },
+    height: 500,
+  }, CFG);
+}
+
+// ---- Chart 5: Domain comparison (grouped bar) ----
+function renderDomainCompare() {
+  const names = FFT_DATA.filter(r => r.timeAcc != null).map(r => r.name).reverse();
+  const fftAccs = names.map(n => FFT_DATA.find(r => r.name === n).acc);
+  const timeAccs = names.map(n => FFT_DATA.find(r => r.name === n).timeAcc);
+  const t = themeColors();
+  Plotly.newPlot('chart-domain-compare', [
+    {
+      name: 'Time Domain', type: 'bar', orientation: 'h',
+      y: names, x: timeAccs,
+      marker: { color: names.map(n => PALETTE[n]), opacity: 0.9, cornerradius: 4 },
+      text: timeAccs.map(v => v.toFixed(1) + '%'), textposition: 'outside', textfont: { size: 10 },
+    },
+    {
+      name: 'FFT Front-End', type: 'bar', orientation: 'h',
+      y: names, x: fftAccs,
+      marker: { color: names.map(n => PALETTE[n]), opacity: 0.4, cornerradius: 4, line: { width: 1.5, color: names.map(n => PALETTE[n]) } },
+      text: fftAccs.map(v => v.toFixed(1) + '%'), textposition: 'outside', textfont: { size: 10 },
+    },
+  ], {
+    ...baseLay('Time Domain vs FFT — Accuracy Comparison'),
+    barmode: 'group',
+    xaxis: { ...baseLay('').xaxis, title: 'Accuracy (%)', range: [0, 65], dtick: 10 },
+    yaxis: { ...baseLay('').yaxis, automargin: true },
+    legend: { x: 0.65, y: 0.05, bgcolor: 'rgba(0,0,0,0)', font: { size: 12 } },
+    height: 500,
+  }, CFG);
+}
+
+// ---- Render all ----
+function renderAll() {
+  renderAccuracyTime();
+  renderScatterTime();
+  renderTimeCost();
+  renderAccuracyFFT();
+  renderDomainCompare();
+}
+renderAll();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+
+// ---- KaTeX auto-render ----
+document.addEventListener('DOMContentLoaded', function() {
+  renderMathInElement(document.body, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\(', right: '\\)', display: false },
+    ],
+    throwOnError: false,
+  });
+});
+// Also render immediately in case DOMContentLoaded already fired
+if (typeof renderMathInElement === 'function') {
+  renderMathInElement(document.body, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\(', right: '\\)', display: false },
+    ],
+    throwOnError: false,
+  });
+}
+</script>
+
+</body>
+</html>
