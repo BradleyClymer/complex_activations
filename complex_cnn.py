@@ -449,6 +449,43 @@ class ComplexWirtingerPReLU(nn.Module):
         return torch.complex(F.relu(proj1), F.relu(proj2))
 
 
+class ComplexWirtingerFull(nn.Module):
+    """
+    Full Wirtinger: 4 independent projections, 4 ReLUs, summed in pairs.
+
+    out_re = ReLU(Re(w1*z)) + ReLU(Re(w2*z))
+    out_im = ReLU(Re(w3*z)) + ReLU(Re(w4*z))
+
+    Wirtinger PReLU uses 1 projection per output channel (2 total, 4 reals).
+    This uses 2 per output channel (4 total, 8 reals). Each pair of ReLU'd
+    projections creates a wedge-shaped active region (intersection of two
+    halfplanes) rather than a single halfplane, giving up to 16 piecewise-
+    linear regions vs Wirtinger PReLU's 4.
+
+    Initialized so p2=p4=0, reducing to standard Wirtinger PReLU at init.
+    """
+    def __init__(self, num_features=None):
+        super(ComplexWirtingerFull, self).__init__()
+        if num_features is not None:
+            sh = (num_features, 1, 1)
+        else:
+            sh = (1,)
+        self.p1_re = nn.Parameter(torch.ones(sh))
+        self.p1_im = nn.Parameter(torch.zeros(sh))
+        self.p2_re = nn.Parameter(torch.zeros(sh))
+        self.p2_im = nn.Parameter(torch.zeros(sh))
+        self.p3_re = nn.Parameter(torch.zeros(sh))
+        self.p3_im = nn.Parameter(torch.ones(sh))
+        self.p4_re = nn.Parameter(torch.zeros(sh))
+        self.p4_im = nn.Parameter(torch.zeros(sh))
+
+    def forward(self, z: torch.Tensor) -> torch.Tensor:
+        x, y = z.real, z.imag
+        out_re = F.relu(x * self.p1_re + y * self.p1_im) + F.relu(x * self.p2_re + y * self.p2_im)
+        out_im = F.relu(x * self.p3_re + y * self.p3_im) + F.relu(x * self.p4_re + y * self.p4_im)
+        return torch.complex(out_re, out_im)
+
+
 class ComplexHarmonicGate(nn.Module):
     """
     Constellation-harmonic gate using polynomial invariants of discrete rotations.

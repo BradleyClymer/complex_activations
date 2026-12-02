@@ -91,6 +91,11 @@ try:
     ACTIVATION_REGISTRY['harmonic_gate'] = ComplexHarmonicGate
 except ImportError:
     pass
+try:
+    from complex_cnn import ComplexWirtingerFull
+    ACTIVATION_REGISTRY['wirtinger_full'] = ComplexWirtingerFull
+except ImportError:
+    pass
 
 # Modulation types
 MOD_TYPES = ['BPSK', 'QPSK', '8PSK', 'QAM16', 'AM-DSB', 'FM']
@@ -424,6 +429,7 @@ class _Reshape1DAdapter(nn.Module):
 _NEEDS_2D_ADAPTER = {
     'euler', 'sinc_exact', 'modrelu_proper', 'cardioid_learnable', 'unified_gate',
     'cylindrical_gate', 's1_linear', 'rotated_relu', 'wirtinger_prelu', 'harmonic_gate',
+    'wirtinger_full',
 }
 
 

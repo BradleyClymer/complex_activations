@@ -2,8 +2,10 @@ __pycache__/
 *.pyc
 *.pth
 *.npz
-*.png
 *.svg
+# Keep figures/ PNGs tracked; ignore others
+/*.png
+complex_activation_comparison/*.png
 .DS_Store
 .ipynb_checkpoints/
 experiments/

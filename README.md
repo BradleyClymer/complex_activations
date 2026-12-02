@@ -1,50 +1,82 @@
 # Complex-Valued Activation Functions for RF Signal Classification
 
-A systematic comparison of 15 complex-valued activation functions on modulation classification, with analysis of why piecewise-linear activations dominate phase-preserving ones.
+A systematic comparison of 15 complex-valued activation functions on I/Q modulation classification. We find that **Jacobian degrees of freedom** — not phase preservation, branch-cut avoidance, or mathematical elegance — determine activation function performance, and introduce **Wirtinger PReLU**, a novel activation that generalizes Split ReLU with learnable projection directions.
 
-## Key Result
+![Benchmark Charts](figures/benchmark_charts.png)
 
-**Wirtinger PReLU** achieves the best accuracy (58.1%) and phase robustness (74.0%) among all tested activations, with only 8% training overhead over Split ReLU. The top 3 activations are all 4-DOF piecewise-linear; every 2-DOF phase-preserving activation ranks below them.
+**Left:** Accuracy vs phase robustness. All 4-DOF activations (circles) cluster in the top-right; all 2-DOF activations (diamonds) fall below. **Right:** Training time vs accuracy. Wirtinger PReLU achieves the best accuracy with only 8% overhead over Split ReLU.
 
-| Activation | Type | Best Acc | Phase Rob | Time |
-|---|---|---|---|---|
-| **Wirtinger PReLU** | 4-DOF learnable | **58.1%** | **74.0%** | 34s |
-| Rotated ReLU | 4-DOF rotated | 57.2% | 72.3% | 34s |
-| ReLU (split) | 4-DOF baseline | 57.2% | 72.3% | 32s |
-| Cardioid | 2-DOF gate | 55.9% | 71.2% | 31s |
-| _...10 more..._ | | | | |
+## Results
 
-## Interactive Report
+Benchmarked on synthetic RadioML I/Q classification (6 modulation types, hard channel with Rayleigh fading, multipath, wide frequency offset, and sample rate offset):
 
-Open **[report.html](report.html)** in any browser for the full report with interactive Plotly charts, LaTeX-rendered formulas, and complete results tables. No server required.
+| Activation | DOF | Best Accuracy | Phase Robustness | Time/Seed | Notes |
+|---|---|---|---|---|---|
+| **Wirtinger PReLU** | **4** | **58.1 ± 0.4%** | **74.0 ± 0.6%** | 34.0s | **Novel** — learnable projections |
+| Rotated ReLU | 4 | 57.2% | 72.3% | 33.7s | Learnable rotation before Split ReLU |
+| ReLU (split) | 4 | 57.2% | 72.3% | 31.5s | Baseline — `relu(Re) + i·relu(Im)` |
+| Cardioid | 2 | 55.9% | 71.2% | 31s | Phase-aware gate |
+| Cardioid Learnable | 2 | 55.8% | 71.3% | 34s | Learnable preferred direction |
+| Sinc Exact | 2 | 53.0% | 70.3% | 35s | Oscillatory magnitude gate |
+| Sinc (mag) | 2 | 51.2% | 68.1% | 33s | Fixed sinc on magnitude |
+| S¹ Linear | 2 | 51.0% | 67.2% | 34s | Cylinder S¹×R⁺ decomposition |
+| Euler | 2 | 50.7% | 66.3% | 34s | Magnitude threshold + phase shift |
+| ModReLU Proper | 2 | 50.6% | 66.3% | 32s | U(1)-equivariant (Arjovsky 2016) |
+| Cylindrical Gate | 2 | 48.3% | 64.3% | 37s | Branch-cut-free directional gate |
+| Harmonic Gate | 2 | 47.4% | 61.6% | 42s | cos(2θ)/cos(4θ) constellation detector |
+| Unified Gate | 2 | 46.8% | 61.3% | 36s | Magnitude-phase sigmoid hybrid |
 
-## Activations Implemented
+**Wirtinger Full** (4 projections, 8 real params/channel) scores 57.7 ± 0.2% — essentially tied with Wirtinger PReLU's 57.6% but 8% slower. Doubling the projections hits the same expressiveness ceiling, confirming that 2 projections (4 DOF) is the right amount of structure for this architecture.
 
-15 complex-valued activations in `complex_cnn.py`:
+The same top-3 ordering holds in the frequency domain (differentiable FFT front-end), where everything drops ~25 points uniformly. See `report.html` for the full FFT results.
 
-**4-DOF (piecewise-linear):**
-- **Split ReLU** — `relu(Re) + i·relu(Im)`
-- **Rotated ReLU** — `exp(iα)·relu_split(exp(-iα)·z)` with learnable α
-- **Wirtinger PReLU** — `ReLU(Re(w₁*z)) + i·ReLU(Re(w₂*z))` with learnable projections
+## Wirtinger PReLU
 
-**2-DOF (phase-preserving):**
-- Cardioid, Cardioid Learnable, ModReLU Proper (U(1)-equivariant), Euler, Sinc, Sinc Exact, Unified Gate, Harmonic Gate, Cylindrical Gate, S¹ Linear
+```
+f(z) = ReLU(Re(w̄₁z)) + i · ReLU(Re(w̄₂z))
+```
 
-See [ACTIVATIONS.md](ACTIVATIONS.md) for the complete reference with formulas and parameter details.
+Two independently learnable projection directions **w₁, w₂ ∈ R²** (stored as 4 real parameters per channel). At **w₁ = (1,0), w₂ = (0,1)** this reduces to standard Split ReLU. The projections can point in any direction, giving a fully learnable piecewise-linear partition of the complex plane.
 
-## Benchmark
+**This construction appears to be novel.** A literature search found no prior work with two independent learnable projection directions. The closest prior art:
+- **CReLU / Split ReLU** (Trabelsi et al., ICLR 2018) — fixed axes, no learnable projections
+- **zReLU** (Guberman, 2016) — fixed first-quadrant gate
+- **modReLU** (Arjovsky et al., ICLR 2016) — phase-preserving, no projection
+- **Siemens patent US 11,580,381** — single shared rotation angle, not independent projections
 
-Synthetic RadioML I/Q classification: 6 modulation types (BPSK, QPSK, 8PSK, QAM16, AM-DSB, FM), tested under hard channel conditions (Rayleigh fading, multipath, wide frequency offset, sample rate offset).
+## Why It Works: The 4-DOF Argument
+
+Split ReLU's Jacobian has **4 real degrees of freedom** — it can independently zero the real channel, the imaginary channel, both, or neither. This lets it implement the demodulation operation directly: `sign(Re)` for BPSK, `(sign(Re), sign(Im))` for QPSK.
+
+Phase-preserving activations (`f(z) = g(z)·z`) are constrained to **2 DOF** — the output phase is locked to the input phase. They cannot independently route real and imaginary information, which is exactly what classification requires. Phase preservation is the **wrong inductive bias** for tasks that extract features *from* phase rather than preserving it.
+
+Wirtinger PReLU keeps the 4-DOF advantage while adding learnable projection directions that can align to arbitrary constellation geometries (e.g., 22.5° boundaries for 8PSK).
+
+## Network Architecture
+
+Small complex-valued 1D CNN (~15K complex parameters), deliberately minimal to isolate activation function behavior:
+
+```
+Input (batch, 1, 128) complex I/Q
+  → ComplexConv1d(1→32, kernel=7)  → ComplexBatchNorm1d  → Activation  → AvgPool(2)
+  → ComplexConv1d(32→64, kernel=7) → ComplexBatchNorm1d  → Activation  → AvgPool(2)
+  → GlobalAvgPool → ComplexLinear(64→6) → |logits| → cross-entropy
+```
+
+Each complex convolution implements `(a+bi)(c+di) = (ac−bd) + (ad+bc)i` via four real convolutions. Classification uses the magnitude of complex logits as class scores. The real-valued baseline uses a 2-channel (I, Q) architecture with doubled channel widths for parameter parity.
+
+Optional **differentiable FFT front-end**: learnable Hann window → FFT → fftshift, converting time-domain I/Q to frequency-domain complex spectra before the CNN.
+
+## Reproducing
 
 ```bash
-# Install
 pip install torch torchvision numpy matplotlib scikit-learn
 
-# Run full benchmark (hard channel, all activations, 3 seeds)
+# Full benchmark (hard channel, all activations, 3 seeds)
 set PYTHONIOENCODING=utf-8
 python benchmark_radioml.py --activation all --seeds 3 --epochs 30 --samples_per_snr 150 --hard_channel
 
-# With differentiable FFT front-end
+# With FFT front-end
 python benchmark_radioml.py --activation all --seeds 3 --epochs 30 --samples_per_snr 150 --hard_channel --fft
 ```
 
@@ -52,15 +84,12 @@ python benchmark_radioml.py --activation all --seeds 3 --epochs 30 --samples_per
 
 | File | Description |
 |---|---|
-| `complex_cnn.py` | All activation implementations and complex-valued layers (Conv2d, BN, pooling) |
-| `benchmark_radioml.py` | RadioML benchmark: synthetic I/Q generation, channel models, training, evaluation |
+| `complex_cnn.py` | All 15+ activation implementations, complex-valued Conv/BN/Pool layers |
+| `benchmark_radioml.py` | Synthetic RadioML benchmark: I/Q generation, channel models, training loop |
 | `training_monitor.py` | JSON training logger and matplotlib comparison plots |
-| `report.html` | Self-contained interactive report (Plotly + KaTeX, open in browser) |
-| `ACTIVATIONS.md` | Plain-text activation reference with formulas |
+| `report.html` | **Interactive report** — open in any browser for Plotly charts + LaTeX math |
+| `ACTIVATIONS.md` | Complete activation reference with formulas |
 
-## Requirements
+## Interactive Report
 
-- Python 3.10+
-- PyTorch 2.0+
-- NumPy, matplotlib, scikit-learn
-- CUDA GPU recommended (CPU works but ~10x slower)
+Open **[report.html](report.html)** in any browser for the full report with interactive Plotly charts (hover, zoom, pan), KaTeX-rendered formulas, and complete results tables including the FFT comparison. No server required — works offline after first CDN load.

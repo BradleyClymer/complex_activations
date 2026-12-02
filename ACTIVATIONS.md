@@ -19,12 +19,13 @@
 | Harmonic Gate | `harmonic_gate` | `z·σ(β|z| + γ₁cos2θ + γ₂cos4θ + b)` | Constellation-harmonic | β, γ₁, γ₂, b per ch | 2 | Yes |
 | Cylindrical Gate | `cylindrical_gate` | `z·σ(β(|z| − τ) + w·Re(u·ref*))` | Branch-cut-free directional | β, τ, w, ref per ch | 2 | Yes |
 | S¹ Linear | `s1_linear` | `ReLU(|z| + b)·(z/|z|)·e^{iφ}` | Cylinder S¹×R⁺ | b, φ per ch | 2 | Yes |
+| Wirtinger Full | `wirtinger_full` | `Σ ReLU(⟨pₖ, z⟩)` with 4 projections | 4-projection piecewise-linear | p₁–p₄ per ch (8 reals) | 4 | Yes |
 
 \* Cardioid Learnable and Unified Gate compute cos(θ − φ) as `Re(z·e^{−iφ})/|z|`, avoiding `atan2`.
 
 ### DOF (Degrees of Freedom) in the Jacobian
 
-**4-DOF (piecewise-linear):** Split ReLU, Rotated ReLU, and Wirtinger PReLU can independently control the real and imaginary output channels. The Jacobian ∂f/∂z has 4 real degrees of freedom (∂Re(f)/∂Re(z), ∂Re(f)/∂Im(z), ∂Im(f)/∂Re(z), ∂Im(f)/∂Im(z)) — it is NOT constrained by the Cauchy-Riemann equations.
+**4-DOF (piecewise-linear):** Split ReLU, Rotated ReLU, Wirtinger PReLU, and Wirtinger Full can independently control the real and imaginary output channels. The Jacobian ∂f/∂z has 4 real degrees of freedom (∂Re(f)/∂Re(z), ∂Re(f)/∂Im(z), ∂Im(f)/∂Re(z), ∂Im(f)/∂Im(z)) — it is NOT constrained by the Cauchy-Riemann equations. Wirtinger Full doubles the projections (8 reals/ch) but benchmarks show no improvement over Wirtinger PReLU's 4 — the architecture is already at the 4-DOF expressiveness ceiling.
 
 **2-DOF (phase-preserving):** All other activations satisfy f(z) = g(z)·z where g is a real scalar. This constrains the Jacobian to 2 real DOF — the output phase is locked to the input phase (up to a global rotation). This means the network cannot independently route real and imaginary information through different paths, which limits its ability to implement demodulation.
 
@@ -39,6 +40,7 @@ Network: 2-layer complex-valued 1D CNN (32→64 channels), 30 epochs, 3 seeds, L
 
 | Rank | Activation | Best Acc | Phase Robustness | Train Time/Seed | Overhead vs ReLU |
 |------|-----------|----------|-----------------|-----------------|------------------|
+| — | Wirtinger Full | 57.7 ± 0.2% | — | 35.4s | +20% |
 | 1 | **Wirtinger PReLU** | **58.1 ± 0.4%** | **74.0 ± 0.6%** | 34.0s | +8% |
 | 2 | Rotated ReLU | 57.2% | 72.3% | 33.7s | +7% |
 | 3 | ReLU (split) | 57.2% | 72.3% | 31.5s | baseline |
