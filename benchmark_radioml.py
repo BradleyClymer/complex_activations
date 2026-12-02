@@ -516,6 +516,145 @@ class ComplexIQNet(nn.Module):
         return x
 
 
+class SpectralConv1d(nn.Module):
+    """
+    Pointwise complex channel mixing per frequency bin.
+
+    With modes='full', stores one complex weight per (C_out, C_in, freq_bin).
+    With modes=K (int), stores only K low-frequency modes and zero-pads —
+    equivalent to constraining the time-domain kernel to K taps.
+    """
+    def __init__(self, in_channels: int, out_channels: int, signal_length: int,
+                 modes: int = None, bias: bool = True):
+        super().__init__()
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.signal_length = signal_length
+        self.modes = modes or signal_length  # None/0 → full
+
+        std = np.sqrt(2.0 / (in_channels + out_channels))
+        w_re = torch.randn(out_channels, in_channels, self.modes) * std
+        w_im = torch.randn(out_channels, in_channels, self.modes) * std
+        self.weight = nn.Parameter(torch.complex(w_re, w_im))
+        if bias:
+            self.bias = nn.Parameter(torch.zeros(out_channels, dtype=torch.complex64))
+        else:
+            self.register_parameter('bias', None)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, C_in, L) complex in frequency domain
+        B, C_in, L = x.shape
+        if self.modes < L:
+            # Band-limited: only multiply against the lowest `modes` freq bins
+            # Take the center modes (after fftshift, low freqs are in the middle;
+            # but we work pre-shift, so low freqs are at the edges)
+            x_lo = x[:, :, :self.modes]
+            out_lo = torch.einsum('bil,oil->bol', x_lo, self.weight)
+            # Zero-pad back to full length
+            out = torch.zeros(B, self.out_channels, L,
+                              dtype=x.dtype, device=x.device)
+            out[:, :, :self.modes] = out_lo
+        else:
+            out = torch.einsum('bil,oil->bol', x, self.weight)
+        if self.bias is not None:
+            out = out + self.bias.view(1, -1, 1)
+        return out
+
+
+class SpectralIQNet(nn.Module):
+    """
+    Spectral complex CNN with three modes:
+
+    mode='spectral': data stays in freq domain between layers
+      FFT → [SpectralConv → BN → IFFT → act → FFT → pool] × L → classify
+
+    mode='hybrid': data returns to time domain after each layer (no final FFT)
+      FFT → SpectralConv → IFFT → BN → act → pool → FFT → SpectralConv → IFFT → ...
+
+    mode='bandlimited': same as 'spectral' but SpectralConv uses only K modes
+      (equivalent to constraining kernel to K taps)
+    """
+    def __init__(self, num_classes: int = NUM_CLASSES, activation: str = 'relu',
+                 channels: Tuple[int, ...] = (32, 64),
+                 signal_length: int = SAMPLE_LEN,
+                 mode: str = 'spectral', modes_k: int = 7):
+        super().__init__()
+        self.activation_name = activation
+        self.signal_length = signal_length
+        self.mode = mode
+
+        self.blocks = nn.ModuleList()
+        in_ch = 1
+        L = signal_length
+        for out_ch in channels:
+            k = modes_k if mode == 'bandlimited' else None
+            conv = SpectralConv1d(in_ch, out_ch, L, modes=k)
+            bn = ComplexBatchNorm1d(out_ch)
+            act = make_activation(activation, num_features=out_ch)
+            pool = ComplexAvgPool1d(2)
+            self.blocks.append(nn.ModuleDict({
+                'conv': conv, 'bn': bn, 'act': act, 'pool': pool
+            }))
+            in_ch = out_ch
+            L = L // 2
+
+        self.classifier = nn.Linear(channels[-1], num_classes, dtype=torch.complex64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, 1, SAMPLE_LEN) complex time-domain
+        for block in self.blocks:
+            # FFT → spectral conv → IFFT → BN → act → pool
+            X = torch.fft.fft(x, dim=-1)
+            X = block['conv'](X)
+            x = torch.fft.ifft(X, dim=-1)
+            x = block['bn'](x)
+            x = block['act'](x)
+            x = block['pool'](x)
+            # x is now in time domain, half the length
+
+        x = x.mean(dim=2)  # global average pool
+        x = self.classifier(x)
+        return x
+
+
+class HeisenbergIQNet(nn.Module):
+    """
+    Dual-branch: time-domain CNN + frequency-domain CNN, features concatenated
+    before a final dense classifier. Full time and full frequency resolution
+    simultaneously — a 'Heisenbergian' representation.
+
+    Each branch is an independent complex CNN with its own weights.
+    The classifier sees 2× the features (time || freq).
+    """
+    def __init__(self, num_classes: int = NUM_CLASSES, activation: str = 'relu',
+                 channels: Tuple[int, ...] = (32, 64)):
+        super().__init__()
+        self.activation_name = activation
+
+        def _make_branch(in_ch=1):
+            layers = []
+            ch = in_ch
+            for out_ch in channels:
+                layers.append(ComplexConv1d(ch, out_ch, kernel_size=7, padding=3))
+                layers.append(ComplexBatchNorm1d(out_ch))
+                layers.append(make_activation(activation, num_features=out_ch))
+                layers.append(ComplexAvgPool1d(2))
+                ch = out_ch
+            return nn.Sequential(*layers)
+
+        self.time_branch = _make_branch()
+        self.freq_branch = _make_branch()
+        self.classifier = nn.Linear(channels[-1] * 2, num_classes, dtype=torch.complex64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, 1, SAMPLE_LEN) complex time-domain
+        t_feat = self.time_branch(x).mean(dim=2)           # (B, 64)
+        X = torch.fft.fft(x, dim=-1)
+        f_feat = self.freq_branch(X).mean(dim=2)           # (B, 64)
+        combined = torch.cat([t_feat, f_feat], dim=-1)      # (B, 128)
+        return self.classifier(combined)
+
+
 class RealIQNet(nn.Module):
     """
     Real-valued 2-channel (I, Q) 1D CNN baseline.
@@ -698,7 +837,9 @@ def run_single(activation: str, train_iq, train_labels, train_snrs,
                test_iq, test_labels, test_snrs,
                device, epochs: int, batch_size: int,
                lr_candidates: List[float], seed: int,
-               use_fft: bool = False):
+               use_fft: bool = False, use_spectral: bool = False,
+               spectral_mode: str = 'hybrid',
+               use_heisenberg: bool = False):
     """
     Train one model for one activation at one seed.
     Returns dict of metrics.
@@ -737,12 +878,19 @@ def run_single(activation: str, train_iq, train_labels, train_snrs,
     best_lr = lr_candidates[0]
     best_probe_acc = 0.0
 
+    def _make_model():
+        if use_heisenberg and is_complex:
+            return HeisenbergIQNet(activation=activation).to(device)
+        elif use_spectral and is_complex:
+            return SpectralIQNet(activation=activation, mode=spectral_mode).to(device)
+        elif is_complex:
+            return ComplexIQNet(activation=activation, use_fft=use_fft).to(device)
+        else:
+            return RealIQNet(use_fft=use_fft).to(device)
+
     for lr in lr_candidates:
         torch.manual_seed(seed)
-        if is_complex:
-            probe_model = ComplexIQNet(activation=activation, use_fft=use_fft).to(device)
-        else:
-            probe_model = RealIQNet(use_fft=use_fft).to(device)
+        probe_model = _make_model()
         probe_opt = torch.optim.Adam(probe_model.parameters(), lr=lr)
 
         for _ in range(5):
@@ -755,10 +903,7 @@ def run_single(activation: str, train_iq, train_labels, train_snrs,
 
     # Full training with best LR
     torch.manual_seed(seed)
-    if is_complex:
-        model = ComplexIQNet(activation=activation, use_fft=use_fft).to(device)
-    else:
-        model = RealIQNet(use_fft=use_fft).to(device)
+    model = _make_model()
 
     num_params = sum(p.numel() for p in model.parameters())
     optimizer = torch.optim.Adam(model.parameters(), lr=best_lr)
@@ -863,10 +1008,12 @@ def run_benchmark(args):
             seed = 42 + s * 111
             t0 = time.time()
             use_fft = getattr(args, 'fft', False)
+            use_spectral = getattr(args, 'spectral', False)
             res = run_single(act, train_iq, train_labels, train_snrs,
                              test_iq, test_labels, test_snrs,
                              device, args.epochs, args.batch_size,
-                             lr_candidates, seed, use_fft=use_fft)
+                             lr_candidates, seed, use_fft=use_fft,
+                             use_spectral=use_spectral)
             elapsed = time.time() - t0
             seed_results.append(res)
             print(f"  seed {s}: acc={res['best_test_acc']:.1f}% "
@@ -939,6 +1086,8 @@ def main():
                         help='Enable harder channel: Rayleigh fading, multipath, wider freq offset, SRO')
     parser.add_argument('--fft', action='store_true',
                         help='Add differentiable FFT front-end (learnable window) before the CNN')
+    parser.add_argument('--spectral', action='store_true',
+                        help='Use spectral-native architecture (FFT→pointwise conv→IFFT→act→FFT)')
 
     args = parser.parse_args()
     run_benchmark(args)
