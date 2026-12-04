@@ -11,3 +11,18 @@ complex_activation_comparison/*.png
 experiments/
 complex_activation_comparison/
 .claude/
+
+# Old experiment/exploration scripts
+batch_compare_activations.py
+cifar*.py
+compare_*.py
+frequency_conv_cifar10.py
+generate_comparison_plot.py
+gpu_train_phase_robust.py
+machine_config.py
+mnist_*.py
+test_*.py
+train_*.py
+quick_demo.py
+GPU_SETUP.md
+README_CNN.md

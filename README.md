@@ -30,6 +30,45 @@ Benchmarked on synthetic RadioML I/Q classification (6 modulation types, hard ch
 
 The same top-3 ordering holds in the frequency domain (differentiable FFT front-end), where everything drops ~25 points uniformly. See `report.html` for the full FFT results.
 
+## Cross-Task Validation: When Frequency Matters
+
+Modulation classification is unusual — it's about constellation geometry in the complex plane, a fundamentally time-domain pattern. Most real-world RF tasks rely on spectral signatures. We tested across three RF tasks to find where dual-domain representations earn their parameters:
+
+### Radar Pulse Classification (8 intra-pulse modulation types)
+
+| Architecture | Activation | Accuracy |
+|---|---|---|
+| **Heisenberg** | **Wirtinger PReLU** | **80.4 ± 1.4%** |
+| Heisenberg | ReLU (split) | 78.3 ± 1.3% |
+| Real baseline | ReLU | 62.6 ± 0.4% |
+| Time-domain | Wirtinger PReLU | 57.3 ± 0.7% |
+| Time-domain | ReLU (split) | 55.4 ± 1.1% |
+
+Radar pulses (LFM chirps, Barker codes, Frank codes, Costas hops) have discriminative time-frequency structure. The Heisenberg dual-branch architecture gains **+23 points** over time-domain alone, and Wirtinger PReLU adds +2.1 over Split ReLU.
+
+### RFID Device Fingerprinting (20 synthetic transmitters)
+
+| Architecture | Activation | Accuracy |
+|---|---|---|
+| **Heisenberg** | **Wirtinger PReLU** | **96.9 ± 0.3%** |
+| Heisenberg | ReLU (split) | 95.8 ± 0.0% |
+| Time-domain | Wirtinger PReLU | 85.7 ± 0.2% |
+| Real baseline | ReLU | 85.7 ± 0.0% |
+
+Device fingerprinting identifies transmitters from hardware imperfections (CFO, I/Q imbalance, phase noise, PA nonlinearity, transients). Spectral features dominate: Heisenberg gains **+11 points**, and Wirtinger PReLU adds +1.1 over Split ReLU.
+
+### Summary: Choose Your Architecture by Task
+
+| Task | Best Architecture | Why |
+|---|---|---|
+| Modulation classification | Time-domain | Constellation geometry is a time-domain pattern |
+| Radar pulse classification | Heisenberg (+23 pts) | Chirp trajectories and frequency hops need joint time-freq |
+| Device fingerprinting | Heisenberg (+11 pts) | Phase noise and spectral regrowth are frequency-domain signatures |
+
+Wirtinger PReLU consistently outperforms Split ReLU across all tasks and architectures. The Heisenberg (dual time + frequency branch) architecture should be the default for RF tasks unless the signal structure is known to be purely time-domain.
+
+Cross-task benchmarks are in [complex_rf_benchmarks](https://github.com/BradleyClymer/complex_rf_benchmarks).
+
 ## Wirtinger PReLU
 
 ```
@@ -70,15 +109,18 @@ Optional **differentiable FFT front-end**: learnable Hann window → FFT → fft
 ## Reproducing
 
 ```bash
-pip install torch torchvision numpy matplotlib scikit-learn
+pip install torch torchvision numpy matplotlib scikit-learn scipy
 
 # Full benchmark (hard channel, all activations, 3 seeds)
 set PYTHONIOENCODING=utf-8
 python benchmark_radioml.py --activation all --seeds 3 --epochs 30 --samples_per_snr 150 --hard_channel
 
-# With FFT front-end
-python benchmark_radioml.py --activation all --seeds 3 --epochs 30 --samples_per_snr 150 --hard_channel --fft
+# Spectral and Heisenberg architectures
+python benchmark_radioml.py --activation wirtinger_prelu --seeds 3 --hard_channel --spectral full
+python benchmark_radioml.py --activation wirtinger_prelu --seeds 3 --hard_channel --spectral heisenberg
 ```
+
+For radar and RFID fingerprinting benchmarks, see [complex_rf_benchmarks](https://github.com/BradleyClymer/complex_rf_benchmarks).
 
 ## Files
 
