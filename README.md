@@ -2,6 +2,10 @@
 
 A systematic comparison of 15 complex-valued activation functions on I/Q modulation classification. We find that **Jacobian degrees of freedom** — not phase preservation, branch-cut avoidance, or mathematical elegance — determine activation function performance, and introduce **Wirtinger PReLU**, a novel activation that generalizes Split ReLU with learnable projection directions.
 
+![Complex-Valued RF Signals](figures/hero_signals.png)
+
+Complex I/Q signals colored by phase (hue) and magnitude (brightness). **Top:** Radar pulse spectrograms — LFM chirps, Barker codes, Frank codes, and Costas hops show distinct time-frequency structure. **Middle:** Modulation waveforms and constellation diagrams. **Bottom:** RFID device fingerprints — same protocol, different hardware imperfections.
+
 ![Benchmark Charts](figures/benchmark_charts.png)
 
 **Left:** Accuracy vs phase robustness. All 4-DOF activations (circles) cluster in the top-right; all 2-DOF activations (diamonds) fall below. **Right:** Training time vs accuracy. Wirtinger PReLU achieves the best accuracy with only 8% overhead over Split ReLU.
